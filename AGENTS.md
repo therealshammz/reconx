@@ -52,6 +52,9 @@ CI (`.github/workflows/ci.yml`): `go mod verify`, `go test ./... -race`, `go vet
 
 ## Repo hygiene
 
+- **Release flow:** `make cross` → tag `vX.Y.Z` → push tag → `gh release create vX.Y.Z dist/reconx-linux dist/reconx-gui-linux dist/reconx.exe dist/reconx-gui.exe` (attach the `-linux` artifacts without the suffix — README's download URL expects `reconx`). Tag version must match the `var version` literals in both cmd mains.
+- `.gitignore` uses **anchored** `/output/` so it doesn't swallow `internal/output/` (the shared types package) — keep the leading slash.
+
 - `.gitignore` covers `output*/`, `dist/`, `*.pdf`, `*.csv`, venvs. **Never stage scan output or staged exploits** — `output/exploits/` can contain downloaded third-party PoC repos; never execute anything staged there.
 - READMEs previously claimed 15 modules and Go 1.23 — code truth is 13 modules, Go 1.25. Trust `go.mod` and `config.AllModules()`.
 - Authorized testing only, per README and LICENSE (MIT).
