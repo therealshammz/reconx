@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ReconX Report Viewer</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0d1117;--surface:#161b22;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--green:#3fb950;--yellow:#d29922;--orange:#db6d28;--red:#f85149;--purple:#bc8cff}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);min-height:100vh}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+.header{background:var(--surface);border-bottom:1px solid var(--border);padding:16px 24px;display:flex;align-items:center;justify-content:space-between}
+.header h1{font-size:20px;font-weight:600}
+.header h1 span{color:var(--accent)}
+.header .meta{color:var(--muted);font-size:13px}
+.nav{background:var(--surface);border-bottom:1px solid var(--border);padding:0 24px;display:flex;gap:0}
+.nav button{background:none;border:none;color:var(--muted);padding:12px 20px;font-size:14px;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+.nav button:hover{color:var(--text)}
+.nav button.active{color:var(--accent);border-bottom-color:var(--accent)}
+.container{max-width:1200px;margin:0 auto;padding:24px}
+.drop-zone{border:2px dashed var(--border);border-radius:12px;padding:60px 24px;text-align:center;color:var(--muted);margin-bottom:24px;transition:all .2s}
+.drop-zone.dragover{border-color:var(--accent);background:rgba(88,166,255,.05)}
+.drop-zone h2{font-size:18px;margin-bottom:8px;color:var(--text)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px;margin-bottom:24px}
+.stat-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:20px}
+.stat-card .label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
+.stat-card .value{font-size:28px;font-weight:700}
+.stat-card.critical .value{color:var(--red)}
+.stat-card.high .value{color:var(--orange)}
+.stat-card.medium .value{color:var(--yellow)}
+.stat-card.low .value{color:var(--green)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;margin-bottom:16px;overflow:hidden}
+.card-header{padding:16px 20px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.card-header:hover{background:rgba(255,255,255,.02)}
+.card-header h3{font-size:15px;font-weight:600}
+.card-body{padding:0 20px 16px;display:none}
+.card.open .card-body{display:block}
+.badge{display:inline-block;padding:2px 8px;border-radius:12px;font-size:11px;font-weight:600;text-transform:uppercase}
+.badge.critical{background:rgba(248,81,73,.15);color:var(--red)}
+.badge.high{background:rgba(219,109,40,.15);color:var(--orange)}
+.badge.medium{background:rgba(210,153,34,.15);color:var(--yellow)}
+.badge.low{background:rgba(63,185,80,.15);color:var(--green)}
+.badge.info{background:rgba(139,148,158,.15);color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:10px 12px;color:var(--muted);font-weight:600;border-bottom:1px solid var(--border);font-size:12px;text-transform:uppercase;letter-spacing:.3px}
+td{padding:10px 12px;border-bottom:1px solid var(--border)}
+tr:last-child td{border-bottom:none}
+tr:hover{background:rgba(255,255,255,.02)}
+.search{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:8px 14px;color:var(--text);font-size:14px;width:100%;margin-bottom:16px;outline:none}
+.search:focus{border-color:var(--accent)}
+.empty{text-align:center;padding:40px;color:var(--muted)}
+.section-title{font-size:16px;font-weight:600;margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.port-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.port-item{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:12px}
+.port-item .port-num{font-weight:700;font-size:15px;margin-bottom:4px}
+.port-item .service{color:var(--muted);font-size:13px}
+.cve-tag{display:inline-block;background:rgba(88,166,255,.1);color:var(--accent);padding:1px 6px;border-radius:4px;font-size:11px;margin:2px;font-family:monospace}
+.exploit-card{background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:16px;margin-bottom:12px}
+.exploit-card h4{font-size:14px;margin-bottom:6px}
+.exploit-card .desc{color:var(--muted);font-size:13px;margin-bottom:8px}
+.rec-item{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.rec-item:last-child{border-bottom:none}
+.rec-num{color:var(--accent);font-weight:700;min-width:24px}
+.rec-text{font-size:14px;line-height:1.5}
+.hidden{display:none!important}
+@media(max-width:768px){.stats{grid-template-columns:1fr 1fr}.port-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="header">
+  <h1><span>ReconX</span> Report Viewer</h1>
+  <div class="meta" id="headerMeta">v2.0.0 — Drop a report.json to begin</div>
+</div>
+<div class="nav" id="nav">
+  <button class="active" data-tab="dashboard">Dashboard</button>
+  <button data-tab="hosts">Hosts</button>
+  <button data-tab="vulns">Vulnerabilities</button>
+  <button data-tab="exploits">Exploits</button>
+  <button data-tab="recommendations">Recommendations</button>
+</div>
+<div class="container">
+  <div id="dropZone" class="drop-zone">
+    <h2>Drag &amp; drop report.json here</h2>
+    <p>or press Ctrl+O to open a file</p>
+  </div>
+  <div id="content" class="hidden">
+    <div id="tab-dashboard"></div>
+    <div id="tab-hosts" class="hidden"></div>
+    <div id="tab-vulns" class="hidden"></div>
+    <div id="tab-exploits" class="hidden"></div>
+    <div id="tab-recommendations" class="hidden"></div>
+  </div>
+</div>
+<script>
+let reportData=null;
+const $=s=>document.querySelector(s);
+const $$=s=>document.querySelectorAll(s);
+
+// Tabs
+$$('.nav button').forEach(b=>{
+  b.addEventListener('click',()=>{
+    $$('.nav button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    ['dashboard','hosts','vulns','exploits','recommendations'].forEach(t=>{
+      const el=$('#tab-'+t);
+      if(el)el.classList.toggle('hidden',t!==b.dataset.tab);
+    });
+  });
+});
+
+// Drag & drop
+const dz=$('#dropZone');
+['dragenter','dragover'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.add('dragover')}));
+['dragleave','drop'].forEach(e=>dz.addEventListener(e,ev=>{ev.preventDefault();dz.classList.remove('dragover')}));
+dz.addEventListener('drop',ev=>{
+  const file=ev.dataTransfer.files[0];
+  if(file)loadFile(file);
+});
+
+// Ctrl+O
+document.addEventListener('keydown',ev=>{
+  if((ev.ctrlKey||ev.metaKey)&&ev.key==='o'){
+    ev.preventDefault();
+    const inp=document.createElement('input');
+    inp.type='file';
+    inp.accept='.json';
+    inp.onchange=e=>{if(e.target.files[0])loadFile(e.target.files[0])};
+    inp.click();
+  }
+});
+
+function loadFile(file){
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{reportData=JSON.parse(e.target.result);render()}catch(err){alert('Invalid JSON: '+err.message)}
+  };
+  reader.readAsText(file);
+}
+
+// Try loading from API on startup
+fetch('/api/report').then(r=>r.ok?r.json():null).then(d=>{if(d){reportData=d;render()}}).catch(()=>{});
+
+function render(){
+  if(!reportData)return;
+  dz.classList.add('hidden');
+  $('#content').classList.remove('hidden');
+  const m=reportData.meta||{};
+  $('#headerMeta').textContent=`v${m.tool_version||'?'} — ${m.target||'?'} — ${m.profile||'?'} profile`;
+  renderDashboard();
+  renderHosts();
+  renderVulns();
+  renderExploits();
+  renderRecs();
+}
+
+function renderDashboard(){
+  const hosts=reportData.hosts||[];
+  let totalPorts=0,totalCVEs=0,critical=0,high=0,medium=0,low=0,exploitable=0,kev=0;
+  hosts.forEach(h=>{
+    (h.ports||[]).forEach(p=>{
+      totalPorts++;
+      (p.cves||[]).forEach(c=>{
+        totalCVEs++;
+        const s=(c.severity||'').toLowerCase();
+        if(s==='critical')critical++;
+        else if(s==='high')high++;
+        else if(s==='medium')medium++;
+        else if(s==='low')low++;
+        if(c.has_exploit)exploitable++;
+        if(c.cisa_kev)kev++;
+      });
+    });
+  });
+  const elapsed=m=>m?(m.elapsed_seconds||0).toFixed(1)+'s':'—';
+  $('#tab-dashboard').innerHTML=`
+    <div class="stats">
+      <div class="stat-card"><div class="label">Hosts</div><div class="value">${hosts.length}</div></div>
+      <div class="stat-card"><div class="label">Open Ports</div><div class="value">${totalPorts}</div></div>
+      <div class="stat-card"><div class="label">CVEs Found</div><div class="value">${totalCVEs}</div></div>
+      <div class="stat-card critical"><div class="label">Critical</div><div class="value">${critical}</div></div>
+      <div class="stat-card high"><div class="label">High</div><div class="value">${high}</div></div>
+      <div class="stat-card medium"><div class="label">Medium</div><div class="value">${medium}</div></div>
+      <div class="stat-card low"><div class="label">Low</div><div class="value">${low}</div></div>
+      <div class="stat-card"><div class="label">Exploitable</div><div class="value" style="color:var(--purple)">${exploitable}</div></div>
+      <div class="stat-card"><div class="label">CISA KEV</div><div class="value" style="color:var(--red)">${kev}</div></div>
+    </div>
+    <div class="card open">
+      <div class="card-header"><h3>Scan Metadata</h3></div>
+      <div class="card-body">
+        <table>
+          <tr><td style="color:var(--muted);width:140px">Target</td><td>${reportData.meta?.target||'—'}</td></tr>
+          <tr><td style="color:var(--muted)">Profile</td><td>${reportData.meta?.profile||'—'}</td></tr>
+          <tr><td style="color:var(--muted)">Ports</td><td>${reportData.meta?.ports||'—'}</td></tr>
+          <tr><td style="color:var(--muted)">Modules</td><td>${(reportData.meta?.modules||[]).join(', ')||'—'}</td></tr>
+          <tr><td style="color:var(--muted)">Elapsed</td><td>${elapsed(reportData.meta)}</td></tr>
+          <tr><td style="color:var(--muted)">Generated</td><td>${reportData.meta?.generated_at||'—'}</td></tr>
+        </table>
+      </div>
+    </div>`;
+}
+
+function renderHosts(){
+  const hosts=reportData.hosts||[];
+  let html='<input class="search" placeholder="Search hosts..." id="hostSearch">';
+  html+='<div id="hostList">';
+  hosts.forEach((h,hi)=>{
+    const ports=h.ports||[];
+    const cves=ports.reduce((a,p)=>a+(p.cves||[]).length,0);
+    const risk=h.overall_risk||'info';
+    html+=`<div class="card" data-idx="${hi}">
+      <div class="card-header" onclick="this.parentElement.classList.toggle('open')">
+        <h3>${h.ip}${h.hostname?' <span style="color:var(--muted);font-weight:400">('+h.hostname+')</span>':''}</h3>
+        <div><span class="badge ${risk.toLowerCase()}">${risk}</span> <span style="color:var(--muted);margin-left:8px;font-size:13px">${ports.length} ports · ${cves} CVEs</span></div>
+      </div>
+      <div class="card-body">
+        ${h.os&&h.os.length?'<div style="margin-bottom:12px;color:var(--muted);font-size:13px">OS: '+h.os.map(o=>o.name).join(', ')+'</div>':''}
+        <table>
+          <thead><tr><th>Port</th><th>Service</th><th>Product</th><th>Version</th><th>Risk</th><th>CVEs</th></tr></thead>
+          <tbody>${ports.map(p=>`<tr>
+            <td style="font-family:monospace;font-weight:600">${p.port}/${p.protocol}</td>
+            <td>${p.service||'—'}</td>
+            <td>${p.product||'—'}</td>
+            <td>${p.version||'—'}</td>
+            <td><span class="badge ${(p.risk||'info').toLowerCase()}">${p.risk||'info'}</span></td>
+            <td>${(p.cves||[]).map(c=>'<span class="cve-tag" title="'+(c.description||'').replace(/"/g,'&quot;')+'">'+c.id+'</span>').join(' ')||'<span style="color:var(--muted)">—</span>'}</td>
+          </tr>`).join('')}</tbody>
+        </table>
+        ${h.dns&&h.dns.records&&h.dns.records.length?'<div style="margin-top:12px"><strong style="font-size:13px">DNS Records</strong><table style="margin-top:6px"><thead><tr><th>Type</th><th>Name</th><th>Value</th></tr></thead><tbody>'+h.dns.records.map(r=>'<tr><td><span class="cve-tag">'+r.type+'</span></td><td>'+r.name+'</td><td>'+r.value+'</td></tr>').join('')+'</tbody></table></div>':''}
+      </div>
+    </div>`;
+  });
+  html+='</div>';
+  $('#tab-hosts').innerHTML=html;
+  $('#hostSearch').addEventListener('input',e=>{
+    const q=e.target.value.toLowerCase();
+    $$('#hostList .card').forEach(c=>{
+      const text=c.textContent.toLowerCase();
+      c.style.display=text.includes(q)?'':'none';
+    });
+  });
+}
+
+function renderVulns(){
+  const allCVEs=[];
+  (reportData.hosts||[]).forEach(h=>{
+    (h.ports||[]).forEach(p=>{
+      (p.cves||[]).forEach(c=>{
+        allCVEs.push({...c,host:h.ip,port:p.port,service:p.service});
+      });
+    });
+  });
+  allCVEs.sort((a,b)=>(b.cvss_score||0)-(a.cvss_score||0));
+  let html='<input class="search" placeholder="Search CVEs..." id="cveSearch">';
+  if(!allCVEs.length){html+='<div class="empty">No CVEs found</div>';$('#tab-vulns').innerHTML=html;return}
+  html+=`<table id="cveTable"><thead><tr><th>CVE</th><th>CVSS</th><th>EPSS</th><th>Severity</th><th>Type</th><th>Host</th><th>Port</th><th>Exploit</th><th>KEV</th></tr></thead><tbody>`;
+  allCVEs.forEach(c=>{
+    html+=`<tr>
+      <td style="font-family:monospace;font-weight:600"><a href="https://nvd.nist.gov/vuln/detail/${c.id}" target="_blank">${c.id}</a></td>
+      <td>${c.cvss_score?c.cvss_score.toFixed(1):'—'}</td>
+      <td>${c.epss_score?(c.epss_score*100).toFixed(1)+'%':'—'}</td>
+      <td><span class="badge ${(c.severity||'info').toLowerCase()}">${c.severity||'—'}</span></td>
+      <td>${c.vuln_type||'—'}</td>
+      <td>${c.host}</td>
+      <td style="font-family:monospace">${c.port}</td>
+      <td>${c.has_exploit?'<span style="color:var(--green)">✓</span>':'<span style="color:var(--muted)">—</span>'}</td>
+      <td>${c.cisa_kev?'<span style="color:var(--red)">✓</span>':'<span style="color:var(--muted)">—</span>'}</td>
+    </tr>`;
+  });
+  html+='</tbody></table>';
+  $('#tab-vulns').innerHTML=html;
+  $('#cveSearch').addEventListener('input',e=>{
+    const q=e.target.value.toLowerCase();
+    $$('#cveTable tbody tr').forEach(r=>{
+      r.style.display=r.textContent.toLowerCase().includes(q)?'':'none';
+    });
+  });
+}
+
+function renderExploits(){
+  const exploits=[];
+  (reportData.hosts||[]).forEach(h=>{
+    (h.ports||[]).forEach(p=>{
+      (p.cves||[]).forEach(c=>{
+        if(c.has_exploit||c.cisa_kev){
+          exploits.push({...c,host:h.ip,port:p.port,service:p.service});
+        }
+      });
+    });
+  });
+  let html='';
+  if(!exploits.length){html='<div class="empty">No exploitable CVEs found</div>';$('#tab-exploits').innerHTML=html;return}
+  exploits.sort((a,b)=>(b.cvss_score||0)-(a.cvss_score||0));
+  exploits.forEach(e=>{
+    html+=`<div class="exploit-card">
+      <h4><a href="https://nvd.nist.gov/vuln/detail/${e.id}" target="_blank">${e.id}</a> <span class="badge ${(e.severity||'info').toLowerCase()}">${e.severity||'—'}</span>${e.cisa_kev?' <span class="badge critical">CISA KEV</span>':''}</h4>
+      <div class="desc">${e.description||'No description available'}</div>
+      <div style="font-size:13px;color:var(--muted)">
+        ${e.host}:${e.port} (${e.service||'?'}) · CVSS ${e.cvss_score?e.cvss_score.toFixed(1):'—'} · EPSS ${e.epss_score?(e.epss_score*100).toFixed(1)+'%':'—'}
+        ${e.poc_repos&&e.poc_repos.length?' · PoC: '+e.poc_repos.map(p=>'<a href="'+p.url+'" target="_blank">'+p.name+'</a>').join(', '):''}
+      </div>
+    </div>`;
+  });
+  $('#tab-exploits').innerHTML=html;
+}
+
+function renderRecs(){
+  const recs=[];
+  (reportData.hosts||[]).forEach(h=>{
+    (h.ports||[]).forEach(p=>{
+      (p.risk_flags||[]).forEach(f=>{
+        if(f.startsWith('risky_service:'))recs.push({text:'Review '+f.split(':')[1]+' service on '+h.ip+':'+p.port+' — consider disabling or restricting access',severity:'high'});
+        if(f==='cisa_kev')(p.cves||[]).forEach(c=>{if(c.cisa_kev)recs.push({text:'Patch '+c.id+' on '+h.ip+':'+p.port+' immediately — listed in CISA Known Exploited Vulnerabilities',severity:'critical'})});
+        if(f==='public_exploit')(p.cves||[]).forEach(c=>{if(c.has_exploit)recs.push({text:'Patch '+c.id+' on '+h.ip+':'+p.port+' — public exploit available',severity:'high'})});
+        if(f==='ssl_weak')recs.push({text:'Fix weak SSL/TLS configuration on '+h.ip+':'+p.port,severity:'medium'});
+      });
+      if(p.service==='http'||p.service==='https'){
+        (p.cves||[]).forEach(c=>{
+          if((c.vuln_type||'').match(/XSS|SQLi|SSRF|RCE|LFI/i)){
+            recs.push({text:'Address '+c.id+' ('+c.vuln_type+') on '+h.ip+':'+p.port+' — '+c.description?.slice(0,120),severity:(c.severity||'high').toLowerCase()});
+          }
+        });
+      }
+    });
+  });
+  const sorted={critical:[],high:[],medium:[],low:[]};
+  recs.forEach(r=>{const s=(r.severity||'medium').toLowerCase();if(sorted[s])sorted[s].push(r);else sorted.medium.push(r)});
+  let html='';
+  let n=1;
+  ['critical','high','medium','low'].forEach(s=>{
+    sorted[s].forEach(r=>{
+      html+=`<div class="rec-item"><div class="rec-num">${n++}</div><div class="rec-text"><span class="badge ${s}">${s}</span> ${r.text}</div></div>`;
+    });
+  });
+  if(!html)html='<div class="empty">No recommendations</div>';
+  $('#tab-recommendations').innerHTML='<div class="section-title">Prioritized Recommendations</div>'+html;
+}
+</script>
+</body>
+</html>
